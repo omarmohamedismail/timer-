@@ -104,6 +104,39 @@ svg.i{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stro
 .cf{position:fixed;inset:0;z-index:40;pointer-events:none;overflow:hidden}
 .cf i{position:absolute;left:50%;top:40%;width:8px;height:12px;border-radius:2px;opacity:0;animation:cf 1.5s cubic-bezier(.2,.7,.3,1) forwards}
 @keyframes cf{0%{opacity:1;transform:translate(0,0) rotate(0)}100%{opacity:0;transform:translate(var(--x),var(--y)) rotate(var(--r))}}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-top:18px}
+.kp{background:var(--chip);border-radius:12px;padding:12px 14px}
+.kp b{display:block;font-size:22px;font-weight:500;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.kp span{font-size:12px;color:var(--ink2)}
+.chart{margin-top:20px}
+.chart svg{display:block;width:100%;height:auto}
+.gl{stroke:var(--line);stroke-width:1}
+.goal{stroke:var(--ink2);stroke-width:1;stroke-dasharray:4 4;opacity:.7}
+.gt{fill:var(--ink2);font-size:11px;font-family:inherit}
+.lg{display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px;margin-top:10px;font-size:13px;color:var(--ink2)}
+.lg i,.kd{display:inline-block;flex:none;width:9px;height:9px;border-radius:3px}
+.lg i{margin-right:6px}
+.lg label{margin-left:auto;display:flex;align-items:center;gap:8px}
+.lg input{width:72px;height:32px;border:1px solid var(--line);background:var(--chip);border-radius:8px;text-align:center}
+.pg2{display:grid;grid-template-columns:1fr 1fr;gap:28px;margin-top:24px}
+@media (max-width:700px){.pg2{grid-template-columns:1fr}}
+.pg2 h3,.hh{margin:0;font-size:13px;font-weight:500;color:var(--ink2)}
+.seg{display:flex;gap:2px;height:10px;margin:12px 0 6px;border-radius:99px;overflow:hidden;background:var(--track)}
+.seg i{display:block;height:100%}
+.lst{list-style:none;margin:6px 0 0;padding:0}
+.lst li{display:flex;align-items:center;gap:10px;padding:8px 0;font-size:14px}
+.lst li.none{color:var(--ink2)}
+.lst .n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lst .v{color:var(--ink2);font-variant-numeric:tabular-nums;white-space:nowrap}
+.mb{flex:0 0 80px;height:6px;border-radius:99px;background:var(--track);overflow:hidden}
+.mb i{display:block;height:100%;background:var(--ac)}
+.man{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.man input{height:40px;min-width:0;border:1px solid var(--line);background:var(--chip);border-radius:10px;padding:0 12px;font-size:14px}
+.man input[type=text]{flex:1 1 180px}
+.man input[type=number]{width:84px;text-align:center}
+.man .chip{height:40px;padding:0 20px}
+.td .v{font-size:14px;color:var(--ink2);font-variant-numeric:tabular-nums;white-space:nowrap}
+#c-prog{grid-column:1/-1;--ac:#4f6df0}
 footer{margin-top:36px;display:flex;justify-content:center}
 footer a{display:inline-flex;align-items:center;gap:8px;padding:9px 16px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink2);font-size:14px;text-decoration:none}
 footer a:hover{color:var(--ink)}
@@ -179,7 +212,9 @@ const S={sound:true,vol:.4,amb:'off'};
 const P={phase:'focus',done:0,rounds:4,dur:{focus:25,short:5,long:15},auto:false,run:false,end:0,total:0,left:0,task:''};
 const T={total:300000,left:300000,run:false,end:0,fin:false};
 const W={run:false,start:0,base:0,laps:[]};
-let ST={d:'',n:0,min:0},TD=[];
+const KINDS={focus:['Pomodoro focus','#4f6df0'],timer:['Timer','#c9730f'],sw:['Stopwatch','#2f8fb5'],manual:['Added by hand','#2f8f62']};
+const MIN=30000;
+let ST={d:'',n:0,min:0},TD=[],LOG=[],GOAL=120,RNG=7;
 const today=()=>new Date().toLocaleDateString('en-CA');
 
 /* persistence */
@@ -189,10 +224,12 @@ try{const s=JSON.parse(localStorage.getItem(KEY)||'{}');
  if(s.W&&Array.isArray(s.W.laps))Object.assign(W,s.W);
  if(s.ST&&s.ST.d===today())ST=s.ST;
  if(Array.isArray(s.TD))TD=s.TD.filter(x=>x&&x.id&&typeof x.t==='string');
+ if(Array.isArray(s.LOG))LOG=s.LOG.filter(x=>x&&x.id&&KINDS[x.k]&&x.ms>0&&x.at>0);
+ if(s.GOAL>=5&&s.GOAL<=1440)GOAL=s.GOAL|0;if([7,30,90].includes(s.RNG))RNG=s.RNG;
  if(s.sound===false)S.sound=false;if(s.vol>=0&&s.vol<=1)S.vol=s.vol;
  if(s.theme)document.documentElement.dataset.theme=s.theme}catch(e){}
 if(!(P.total>0))setPhase('focus');
-const save=()=>{try{localStorage.setItem(KEY,JSON.stringify({P,T,W,ST,TD,sound:S.sound,vol:S.vol,theme:document.documentElement.dataset.theme||''}))}catch(e){}};
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify({P,T,W,ST,TD,LOG,GOAL,RNG,sound:S.sound,vol:S.vol,theme:document.documentElement.dataset.theme||''}))}catch(e){}};
 
 /* sound */
 let ac,cur=null,mg;
@@ -229,6 +266,7 @@ function setPhase(ph){P.phase=ph;P.total=P.left=P.dur[ph]*60000;P.run=false}
 function stats(){if(ST.d!==today())ST={d:today(),n:0,min:0};const el=$('#stat');if(el)el.textContent=ST.n?'Today: '+ST.n+(ST.n>1?' sessions':' session')+', '+ST.min+' min':'No sessions yet today'}
 function advance(loud){
  const was=P.phase;let next;stats();
+ if(was==='focus'){const el=loud?P.total:P.total-rem(P);if(el>=MIN)logS('focus',el,P.task)}
  if(was==='focus'){P.done++;next=P.done>=P.rounds?'long':'short';if(loud){ST.n++;ST.min+=Math.round(P.total/60000)}}
  else{next='focus';if(was==='long')P.done=0}
  setPhase(next);
@@ -237,14 +275,14 @@ function advance(loud){
 }
 const swEl=()=>W.run?W.base+now()-W.start:W.base;
 const ACT={
- pomo:{go:()=>toggle(P),reset(){P.run=false;P.left=P.total},alt:()=>advance(false)},
- timer:{go:()=>toggle(T),reset(){T.run=false;T.left=T.total;T.fin=false},alt(){if(T.total+60000>359999000)return;T.total+=60000;if(T.run)T.end+=60000;else{T.left+=60000;T.fin=false}syncT()}},
- sw:{go(){if(W.run){W.base=swEl();W.run=false}else{ask();W.start=now();W.run=true}},reset(){W.run=false;W.base=0;W.laps=[];laps()},alt(){if(!W.run)return;const e=swEl(),l=W.laps.length?W.laps[0].t:0;W.laps.unshift({t:e,s:e-l});laps()}}
+ pomo:{go:()=>toggle(P),reset(){if(P.phase==='focus'){const el=P.total-rem(P);if(el>=MIN)logS('focus',el,P.task)}P.run=false;P.left=P.total},alt:()=>advance(false)},
+ timer:{go:()=>toggle(T),reset(){if(!T.fin){const el=T.total-rem(T);if(el>=MIN)logS('timer',el,'Timer')}T.run=false;T.left=T.total;T.fin=false},alt(){if(T.total+60000>359999000)return;T.total+=60000;if(T.run)T.end+=60000;else{T.left+=60000;T.fin=false}syncT()}},
+ sw:{go(){if(W.run){W.base=swEl();W.run=false}else{ask();W.start=now();W.run=true}},reset(){const e=swEl();if(e>=MIN)logS('sw',e,'Stopwatch');W.run=false;W.base=0;W.laps=[];laps()},alt(){if(!W.run)return;const e=swEl(),l=W.laps.length?W.laps[0].t:0;W.laps.unshift({t:e,s:e-l});laps()}}
 };
 function pauseAll(){if(P.run){P.left=rem(P);P.run=false}if(T.run){T.left=rem(T);T.run=false}if(W.run){W.base=swEl();W.run=false}}
 function tick(){
  if(P.run&&now()>=P.end)advance(true);
- if(T.run&&now()>=T.end){T.run=false;T.left=0;T.fin=true;notify('Timer finished',ACC.timer);setTimeout(chime,1800)}
+ if(T.run&&now()>=T.end){T.run=false;T.left=0;T.fin=true;logS('timer',T.total,'Timer');notify('Timer finished',ACC.timer);setTimeout(chime,1800)}
  render();
 }
 
@@ -297,6 +335,81 @@ $('#c-todo').addEventListener('click',e=>{
  todo();save();
 });
 
+$('#tools').insertAdjacentHTML('beforeend',`<article class="tool" id="c-prog">
+<div class="th"><h2>Progress</h2><div class="pre" id="rng" style="margin:0 0 0 auto">${[7,30,90].map(n=>`<button class="chip" data-r="${n}">${n} days</button>`).join('')}</div></div>
+<div class="kpis" id="kpis"></div>
+<div class="chart" id="chart"></div>
+<div class="lg">${['focus','timer','sw','manual'].map(k=>`<span><i style="background:${KINDS[k][1]}"></i>${KINDS[k][0]}</span>`).join('')}<label>Daily goal <input id="goal" type="number" min="5" max="1440" inputmode="numeric"> min</label></div>
+<div class="pg2"><section><h3>Where your time goes</h3><div class="seg" id="seg"></div><ul class="lst" id="bk"></ul></section><section><h3>Top subjects</h3><ul class="lst" id="subj"></ul></section></div>
+<h3 class="hh" style="margin-top:26px">Add time you studied without the timer</h3>
+<div class="man"><input type="text" id="msub" maxlength="60" placeholder="Subject, for example Math" aria-label="Subject"><input type="number" id="mmin" min="1" max="1440" placeholder="min" inputmode="numeric" aria-label="Minutes"><input type="date" id="mdate" aria-label="Date"><button class="chip" id="madd">Add</button></div>
+<div class="hrow" style="margin-top:26px"><h3 class="hh">History</h3><div class="gact"><button class="chip" id="pgx">Export CSV</button><button class="chip" id="pgc">Clear history</button></div></div>
+<ul class="td" id="hist"></ul></article>`);
+const dayKey=d=>d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate());
+const fmt=ms=>{const m=Math.round(ms/60000);return m>=60?Math.floor(m/60)+'h '+p2(m%60)+'m':m+'m'};
+function logS(k,ms,l,at){LOG.push({id:uid(),k,ms:Math.round(ms),at:at||now(),l:String(l||'').trim().slice(0,60)||(k==='focus'?'Focus':KINDS[k][0])});if(LOG.length>20000)LOG.shift();save();prog()}
+function prog(){
+ const el=$('#chart');if(!el)return;
+ const n=RNG,t0=new Date();t0.setHours(0,0,0,0);
+ const days=Array.from({length:n},(_,i)=>{const d=new Date(t0);d.setDate(d.getDate()-(n-1-i));return d});
+ const ks=['focus','timer','sw','manual'],by={};
+ LOG.forEach(x=>{const k=dayKey(new Date(x.at));(by[k]=by[k]||{focus:0,timer:0,sw:0,manual:0})[x.k]+=x.ms});
+ const tot=o=>o?o.focus+o.timer+o.sw+o.manual:0,dt=d=>tot(by[dayKey(d)]);
+ const inR=LOG.filter(x=>x.at>=days[0].getTime()),sum=inR.reduce((a,x)=>a+x.ms,0);
+ let streak=0;{const d=new Date(t0);if(!dt(d))d.setDate(d.getDate()-1);while(dt(d)){streak++;d.setDate(d.getDate()-1)}}
+ const met=days.filter(d=>dt(d)>=GOAL*60000).length;
+ $$('#rng .chip').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.r===RNG));
+ $('#kpis').innerHTML=[[fmt(dt(t0)),'Today'],[fmt(sum),'Last '+n+' days'],[fmt(sum/n),'Daily average'],[inR.length,'Sessions'],[streak+(streak===1?' day':' days'),'Streak'],[met+' of '+n,'Goal reached']].map(([v,l])=>`<div class="kp"><b>${v}</b><span>${l}</span></div>`).join('');
+ /* chart */
+ const Wd=Math.max(300,el.clientWidth||600),H=230,L=42,R=6,Tp=12,B=26,pw=Wd-L-R,ph=H-Tp-B;
+ const maxM=Math.max(GOAL,...days.map(d=>dt(d)/60000)),step=[15,30,60,120,180,240,360,480,720,1440].find(s=>Math.ceil(maxM/s)<=4)||1440,top=Math.ceil(maxM/step)*step;
+ const y=m=>Tp+ph-m/top*ph,lab=v=>v&&v%60===0?v/60+'h':v+'m';
+ let g='';
+ for(let v=0;v<=top;v+=step)g+=`<line class="gl" x1="${L}" x2="${Wd-R}" y1="${y(v)}" y2="${y(v)}"/><text class="gt" x="${L-8}" y="${y(v)+4}" text-anchor="end">${lab(v)}</text>`;
+ const slot=pw/n,bw=Math.min(30,slot*.64),ev=n<=7?1:n<=30?5:15;
+ days.forEach((d,i)=>{
+  const o=by[dayKey(d)]||{focus:0,timer:0,sw:0,manual:0},x=L+slot*i+(slot-bw)/2;let acc=0,r='';
+  ks.forEach(k=>{if(!o[k])return;const h=o[k]/60000/top*ph;r+=`<rect x="${x}" y="${Tp+ph-acc-h}" width="${bw}" height="${Math.max(h,1)}" rx="2" fill="${KINDS[k][1]}"/>`;acc+=h});
+  const tip=d.toLocaleDateString([],{weekday:'short',month:'short',day:'numeric'})+': '+(dt(d)?fmt(dt(d))+' ('+ks.filter(k=>o[k]).map(k=>KINDS[k][0]+' '+fmt(o[k])).join(', ')+')':'nothing logged');
+  g+=`<g><title>${esc(tip)}</title><rect x="${L+slot*i}" y="${Tp}" width="${slot}" height="${ph}" fill="transparent"/>${r}</g>`;
+  if((n-1-i)%ev===0)g+=`<text class="gt" x="${L+slot*i+slot/2}" y="${H-7}" text-anchor="middle" font-weight="${i===n-1?600:400}">${d.toLocaleDateString([],n<=7?{weekday:'short'}:{month:'short',day:'numeric'})}</text>`;
+ });
+ g+=`<line class="goal" x1="${L}" x2="${Wd-R}" y1="${y(GOAL)}" y2="${y(GOAL)}"/><text class="gt" x="${Wd-R}" y="${y(GOAL)-5}" text-anchor="end">Goal ${lab(GOAL)}</text>`;
+ if(!LOG.length)g+=`<text class="gt" x="${Wd/2}" y="${H/2}" text-anchor="middle">Nothing logged yet. Finish a session or add time below.</text>`;
+ el.innerHTML=`<svg viewBox="0 0 ${Wd} ${H}" width="${Wd}" height="${H}" role="img" aria-label="Time per day">${g}</svg>`;
+ /* breakdown + subjects */
+ const bk={};inR.forEach(x=>bk[x.k]=(bk[x.k]||0)+x.ms);const bkeys=ks.filter(k=>bk[k]);
+ $('#seg').innerHTML=bkeys.map(k=>`<i style="flex:${bk[k]};background:${KINDS[k][1]}" title="${KINDS[k][0]}"></i>`).join('');
+ $('#bk').innerHTML=bkeys.length?bkeys.map(k=>`<li><i class="kd" style="background:${KINDS[k][1]}"></i><span class="n">${KINDS[k][0]}</span><span class="v">${fmt(bk[k])}, ${Math.round(bk[k]/sum*100)}%</span></li>`).join(''):'<li class="none">Nothing in this period yet.</li>';
+ const sb={};inR.filter(x=>x.k==='focus'||x.k==='manual').forEach(x=>{const l=x.l||'Focus',k=l.toLowerCase();(sb[k]=sb[k]||{l,ms:0}).ms+=x.ms});
+ const sl=Object.values(sb).sort((a,b)=>b.ms-a.ms).slice(0,5),mx=sl[0]?sl[0].ms:1;
+ $('#subj').innerHTML=sl.length?sl.map(q=>`<li><span class="n">${esc(q.l)}</span><span class="mb"><i style="width:${q.ms/mx*100}%"></i></span><span class="v">${fmt(q.ms)}</span></li>`).join(''):'<li class="none">Name your Pomodoro task or add time to see subjects.</li>';
+ /* history */
+ const h=LOG.slice().sort((a,b)=>b.at-a.at).slice(0,40);
+ $('#hist').innerHTML=h.length?h.map(x=>`<li><i class="kd" style="background:${KINDS[x.k][1]}"></i><span class="tx"><span class="tt">${esc(x.l||KINDS[x.k][0])}</span><small>${KINDS[x.k][0]}, ${new Date(x.at).toLocaleString([],{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'})}</small></span><span class="v">${fmt(x.ms)}</span><button class="ib2" data-h="${x.id}" aria-label="Delete entry" title="Delete">${I.x}</button></li>`).join(''):'<li class="none">Everything you finish is saved here.</li>';
+}
+function csv(){const q=v=>{v=String(v);if(/^[=+\-@]/.test(v))v="'"+v;return '"'+v.replace(/"/g,'""')+'"'};
+ return ['date,time,type,subject,minutes'].concat(LOG.slice().sort((a,b)=>a.at-b.at).map(x=>{const d=new Date(x.at);return [dayKey(d),p2(d.getHours())+':'+p2(d.getMinutes()),KINDS[x.k][0],x.l,(x.ms/60000).toFixed(1)].map(q).join(',')})).join('\n')}
+$('#goal').value=GOAL;$('#mdate').value=$('#mdate').max=dayKey(new Date());
+$('#goal').addEventListener('input',e=>{const v=parseInt(e.target.value);if(v>=5&&v<=1440){GOAL=v;save();prog()}});
+$('#c-prog').addEventListener('click',e=>{
+ const b=e.target.closest('button');if(!b)return;
+ if(b.dataset.r){RNG=+b.dataset.r;save();prog()}
+ else if(b.dataset.h){LOG=LOG.filter(x=>x.id!==b.dataset.h);save();prog()}
+ else if(b.id==='madd'){
+  const m=parseInt($('#mmin').value),dv=$('#mdate').value;
+  if(!(m>=1&&m<=1440)){toast('Enter minutes between 1 and 1440');return}
+  let at=!dv||dv===dayKey(new Date())?now():new Date(dv+'T12:00:00').getTime();if(isNaN(at))at=now();
+  logS('manual',m*60000,$('#msub').value,at);$('#mmin').value='';$('#msub').value='';toast('Added '+m+' min');
+ }else if(b.id==='pgx'){
+  if(!LOG.length){toast('Nothing to export yet');return}
+  try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv()],{type:'text/csv'}));a.download='tempo-history.csv';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),1500);toast('History exported')}catch(e){toast('Couldn’t export here. Open the file in your browser.')}
+ }else if(b.id==='pgc'){
+  if(b.dataset.s){LOG=[];save();prog();b.textContent='Clear history';delete b.dataset.s;toast('History cleared')}
+  else{b.dataset.s=1;b.textContent='Click again to confirm';setTimeout(()=>{b.textContent='Clear history';delete b.dataset.s},3500)}
+ }
+});
+let rz;addEventListener('resize',()=>{clearTimeout(rz);rz=setTimeout(prog,150)});setInterval(prog,60000);
 $$('.dial svg').forEach(sv=>{let h='';for(let i=0;i<60;i++){const a=i*Math.PI/30,m=i%5===0,r1=105,r2=m?111:107.5;h+=`<line x1="${110+Math.sin(a)*r1}" y1="${110-Math.cos(a)*r1}" x2="${110+Math.sin(a)*r2}" y2="${110-Math.cos(a)*r2}"/>`}sv.insertAdjacentHTML('afterbegin','<g class="tk">'+h+'</g>')});
 function burst(c){if(matchMedia('(prefers-reduced-motion:reduce)').matches)return;const w=document.createElement('div');w.className='cf';
  for(let i=0;i<36;i++){const e=document.createElement('i'),a=Math.random()*Math.PI*2,d=120+Math.random()*260;e.style.cssText='background:'+['#f5b942','#ec6b8a',c][i%3]+';--x:'+Math.cos(a)*d+'px;--y:'+(Math.sin(a)*d+160)+'px;--r:'+(Math.random()*720-360)+'deg';w.appendChild(e)}
@@ -385,7 +498,7 @@ addEventListener('keydown',e=>{
 });
 
 {const h=new Date().getHours();$('#sub').textContent=(h<5?'Late night':h<12?'Good morning':h<18?'Good afternoon':'Good evening')+', '+new Date().toLocaleDateString([],{weekday:'long',month:'long',day:'numeric'})}
-pomoUI();syncT();snd();laps();stats();todo();render();
+pomoUI();syncT();snd();laps();stats();todo();prog();render();
 (function loop(){render();requestAnimationFrame(loop)})();
 setInterval(tick,250);setInterval(save,3000);
 addEventListener('pagehide',save);
